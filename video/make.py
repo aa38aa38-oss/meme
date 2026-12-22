@@ -11,7 +11,7 @@ W, H, FPS = 1080, 1920, 30
 BG, RED, GREEN, GOLD, GREY = (17, 19, 27), (239, 68, 68), (34, 197, 94), (255, 209, 72), (150, 156, 172)
 WIN = 42                 # 畫面同時顯示的 K 棒數
 HOLD = 0.4               # 大事件停頓秒數
-INTRO, OUTRO = 2.6, 4.6
+INTRO, OUTRO = 2.6, 3.6
 
 # sub 小標 / sec 總秒數 / draw K線動畫秒數 / meme 梗圖 / card 梗圖上方字卡
 # ev {日期: (標籤, 自訂大字或 None, 自訂方向 up/down 或 None)}
@@ -81,7 +81,7 @@ class Month:
             t += s.step + (HOLD if rows[i][2] in s.ev else 0)
         s.tdraw, s.tmeme = t, t + 0.3
         im = Image.open(f"{memes}/{s.c['meme']}.jpg").convert('RGB')
-        k = min(840 / im.width, 620 / im.height)
+        k = min(860 / im.width, 800 / im.height)
         s.im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
 
     def up(s, i): return {'up': True, 'down': False, None: chg(i) > 0}[s.ev[rows[i][2]][2]]
@@ -103,13 +103,12 @@ class Month:
         text(d, (1010, 318), f'{price:,.0f} 點', 48, GREY, 'rm')
         text(d, (70, 392), s.c['sub'], 44, GOLD, 'lm')
         if s.b == LAST: text(d, (1010, 392), f'截至 {rows[LAST][2]}', 30, GREY, 'rm')
-        q = ease((t - s.tdraw) / 0.3)           # 梗圖出現前 K 線區收縮
-        top, bot, x0, x1 = 470, 1430 - 640 * q, 50, 1030
+        top, bot, x0, x1 = 470, 1430, 50, 1030
         left = max(0.0, cur + p - WIN)
         vis = [(i, rows[i]) for i in range(max(0, int(cur + p) - WIN), cur + 1)]
         hi = max(v[4] if i < cur else max(v[3], price) for i, v in vis)
         lo = min(v[5] if i < cur else min(v[3], price) for i, v in vis)
-        pad = (hi - lo) * (0.2 + 0.22 * q); hi, lo = hi + pad, lo - pad
+        pad = (hi - lo) * 0.2; hi, lo = hi + pad, lo - pad
         Y = lambda v: bot - (v - lo) / (hi - lo) * (bot - top)
         cw = (x1 - x0) / (WIN + 3)
         X = lambda i: x0 + (i - left + 0.5) * cw
@@ -130,28 +129,31 @@ class Month:
             d.rectangle((x - cw * .36, yt, x + cw * .36, max(yb, yt + 3)), fill=f)
         shake, placed = 0, []
         for i in reversed(idx):
-            if rows[i][2] not in s.ev or t < s.start[i] + step: continue
+            if rows[i][2] not in s.ev or t < s.start[i] + step or t >= s.tmeme: continue   # 梗圖出現後收起標籤
             e, up = t - s.start[i] - step, s.up(i)
             lab, big, _ = s.ev[rows[i][2]]
             big = big or f'{int(chg(i)):+,} 點'
             z = max(.05, back(e / 0.18))
             if e < 0.35 and abs(chg(i)) > 1400: shake = 26 * (1 - e / 0.35)
-            sz, ls = (72 - 24 * q) * z, (36 - 8 * q) * z
+            sz, ls = 72 * z, 36 * z
             half = max(ft(max(1, int(sz))).getlength(big), ft(max(1, int(ls))).getlength(lab)) / 2
             cx = min(max(X(i) - (0 if up else 40), x0 + half), x1 - half)
             if any(u == up and abs(c - cx) < h2 + half + 12 for u, c, h2 in placed): continue   # 同側重疊時只留最新
             placed.append((up, cx, half))
             near = [v for j, v in vis if abs(X(j) - cx) < half + cw]   # 標籤避開附近 K 棒
-            cy = min(Y(v[4]) for v in near) - (112 - 38 * q) if up else max(Y(v[5]) for v in near) + (60 - 18 * q)
+            cy = min(Y(v[4]) for v in near) - 112 if up else max(Y(v[5]) for v in near) + 60
             text(d, (cx, cy), big, sz, RED if up else GREEN, 'mm', 8)
-            text(d, (cx, cy + 62 - 20 * q), lab, ls, 'white', 'mm', 6)
+            text(d, (cx, cy + 62), lab, ls, 'white', 'mm', 6)
         if t >= s.tmeme:
             z = max(0.02, back((t - s.tmeme) / 0.25))
-            text(d, (W // 2, 860), s.c['card'], 46)
+            # 梗圖連同字卡直接蓋在 K 線圖上，K 線圖大小不變
             m = s.im if abs(z - 1) < .003 else s.im.resize((max(1, int(s.im.width * z)), max(1, int(s.im.height * z))))
-            cx, cy = W // 2, 915 + 310
+            cx, cy = W // 2, 1000
             x, y = cx - m.width // 2, cy - m.height // 2
-            d.rectangle((x - 8, y - 8, x + m.width + 8, y + m.height + 8), fill='white')
+            d.rectangle((x - 10, y - 10, x + m.width + 10, y + m.height + 10), fill='white')
+            tw, cb = ft(48).getlength(s.c['card']) * z / 2 + 28, y - 10
+            d.rounded_rectangle((cx - tw, cb - 78 * z, cx + tw, cb + 1), 14, fill=GOLD)
+            d.text((cx, cb - 39 * z), s.c['card'], font=ft(max(1, int(48 * z))), fill=BG, anchor='mm')
             im.paste(m, (x, y))
         footer(d)
         if shake:
@@ -200,9 +202,8 @@ class Outro:
         yearline(d, ease(t / 1.4), 420, 900, True)
         text(d, (W // 2, 1080), f'今年以來（截至 {rows[LAST][2]}）', 44, GREY)
         text(d, (W // 2, 1200), f'{ytd * ease(t / 1.4):+.1f}%', 170, RED)
-        if t > 2.0: text(d, (W // 2, 1400), '那你呢？', 130 * max(.05, back((t - 2.0) / .25)), GOLD)
         footer(d); return im
-    def sounds(s): yield 0.1, 'up'; yield 2.0, 'boom'
+    def sounds(s): yield 0.1, 'up'; yield 1.4, 'pop'
 
 
 SR = 44100

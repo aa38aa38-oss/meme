@@ -82,9 +82,12 @@ class Month:
             s.start[i] = t
             t += s.step + (HOLD if rows[i][2] in s.ev else 0)
         s.tdraw, s.tmeme = t, t + 0.3
-        im = Image.open(f"{memes}/{s.c['meme']}.jpg").convert('RGB')
-        k = min(860 / im.width, 800 / im.height)
-        s.im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+        names, cards = ([x] if isinstance(x, str) else x for x in (s.c['meme'], s.c['card']))
+        s.shows, each = [], (s.sec - s.tmeme) / len(names)   # 一個月可依序放多張：[(出現時間, 圖, 字卡)]
+        for n, (name, card) in enumerate(zip(names, cards, strict=True)):
+            im = Image.open(f'{memes}/{name}.jpg').convert('RGB')
+            k = min(860 / im.width, 800 / im.height)
+            s.shows.append((s.tmeme + n * each, im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS), card))
 
     def up(s, i): return {'up': True, 'down': False, None: chg(i) > 0}[s.ev[rows[i][2]][2]]
 
@@ -147,15 +150,16 @@ class Month:
             text(d, (cx, cy), big, sz, RED if up else GREEN, 'mm', 8)
             text(d, (cx, cy + 62), lab, ls, 'white', 'mm', 6)
         if t >= s.tmeme:
-            z = max(0.02, back((t - s.tmeme) / 0.25))
+            at, pic, card = [x for x in s.shows if t >= x[0]][-1]
+            z = max(0.02, back((t - at) / 0.25))
             # 梗圖連同字卡直接蓋在 K 線圖上，K 線圖大小不變
-            m = s.im if abs(z - 1) < .003 else s.im.resize((max(1, int(s.im.width * z)), max(1, int(s.im.height * z))))
+            m = pic if abs(z - 1) < .003 else pic.resize((max(1, int(pic.width * z)), max(1, int(pic.height * z))))
             cx, cy = W // 2, 1000
             x, y = cx - m.width // 2, cy - m.height // 2
             d.rectangle((x - 10, y - 10, x + m.width + 10, y + m.height + 10), fill='white')
-            tw, cb = ft(48).getlength(s.c['card']) * z / 2 + 28, y - 10
+            tw, cb = ft(48).getlength(card) * z / 2 + 28, y - 10
             d.rounded_rectangle((cx - tw, cb - 78 * z, cx + tw, cb + 1), 14, fill=GOLD)
-            d.text((cx, cb - 39 * z), s.c['card'], font=ft(max(1, int(48 * z))), fill=BG, anchor='mm')
+            d.text((cx, cb - 39 * z), card, font=ft(max(1, int(48 * z))), fill=BG, anchor='mm')
             im.paste(m, (x, y))
         footer(d)
         if shake:
@@ -167,7 +171,7 @@ class Month:
         for i in s.idx:
             yield s.start[i], 'tick+' if rows[i][6] >= rows[i][3] else 'tick-'
             if rows[i][2] in s.ev: yield s.start[i] + s.step, 'up' if s.up(i) else 'boom'
-        yield s.tmeme, 'pop'
+        for x in s.shows: yield x[0], 'pop'
 
 
 def yearline(d, frac, top, bot, marks):

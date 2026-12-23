@@ -2,7 +2,7 @@
 用法: python3 make.py <證交所JSON資料夾> <梗圖資料夾> <字型.otf> <輸出.mp4> [只做某月]
 證交所JSON: https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=YYYYMM01&response=json（202511 起）
 """
-import sys, json, glob, subprocess, tempfile, wave
+import os, sys, json, glob, subprocess, tempfile, wave
 from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -44,6 +44,8 @@ MONTHS = {
 
 data, memes, font, out = sys.argv[1:5]
 only = int(sys.argv[5]) if len(sys.argv) > 5 else None
+if os.path.exists(memes + '/override.json'):   # 換梗圖版本：{月: {meme, card, ...}}
+    for k, v in json.load(open(memes + '/override.json')).items(): MONTHS[int(k)].update(v)
 _f = {}
 def ft(s): return _f.setdefault(s, ImageFont.truetype(font, s))
 num = lambda x: float(x.replace(',', ''))

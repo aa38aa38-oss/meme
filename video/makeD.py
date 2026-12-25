@@ -186,6 +186,7 @@ def zoom(im,z):
 
 
 def handL(im,x,y,t,size,c=PEN,rot=3): hand(im,(x+hf(size).getlength(t)/2+10,y),t,size,c,rot)
+BIG={'首度站上4萬點':(462,1290,132)}                          # 要放大強調的手寫字：中心 x、y、字級
 class Mo:
     """segs=[(起,迄,畫到哪天)]  notes=[(日期,字,收起時間)]  shows=[(起,迄,方式,圖,標籤,角度)]"""
     def __init__(s,m,sec,sub,segs,notes,shows,low=False):
@@ -205,15 +206,16 @@ class Mo:
             if how=='paper' and a<=t<b: return p.frame(t-a)
         cur=max([i for i in s.idx if t>=s.st[i]],default=s.idx[0]); p=min(max((t-s.st[cur])/s.sp[cur],0),1); im,X,Y=app(cur,p,42); d=ImageDraw.Draw(im); sh=0
         y=1290 if s.low else 560
-        if not any(a<=t<b for a,b,*_ in s.shows): handL(im,30,y,f'{s.m}月',120,PEN,4); handL(im,34,y+108,s.sub,58,(255,255,255),2)
+        if not any(a<=t<b for a,b,*_ in s.shows): handL(im,30,y,f'{s.m}月',120,PEN,4); s.sub and handL(im,34,y+108,s.sub,58,(255,255,255),2)
         for k,(i,tx,until,c) in enumerate(s.notes):
             e=t-c
             if e<0 or t>=until: continue
             r=rows[i]; up=chg(i)>0; yo,yc=Y(r[3]),Y(r[6]); scribble(d,X(i),(yo+yc)/2,44,abs(yo-yc)/2+36,e/.18,seed=k*2)
             if abs(chg(i))>1400 and e<.45: sh=max(sh,abs(chg(i))/50*(1-e/.45))
-            if e>=.12:
+            if e>=.12 and tx in BIG: x,y_,z=BIG[tx]; hand(im,(x,y_),tx,round(z*(1+.25*max(0,1-(e-.12)/.12))),PEN,3)
+            elif e>=.12:
                 w=hf(78).getlength(tx); x=X(i)-w/2-60 if X(i)>540 else X(i)+w/2+60; x=min(max(x,w/2+30),900-w/2)
-                yy=min(yo,yc)-90 if up else max(yo,yc)+80; hand(im,(x,min(max(yy,540),1420)),tx,78,PEN,4 if up else -3)
+                yy=min(yo,yc)-90 if up else max(yo,yc)+80; yy=max(yy,770) if not s.low and x-w/2<max(hf(58).getlength(s.sub),230)+70 else yy; hand(im,(x,min(max(yy,540),1420)),tx,78,PEN,4 if up else -3)
         im=shake(im,sh,t)
         for a,b,how,pic,lab,rot in s.shows:
             if how=='paper' or not a<=t<b: continue
@@ -280,11 +282,11 @@ def snd(k,rng=np.random.default_rng(2)):
     return _snd(k)
 c16=at('11/16'); m0=rows[min(i for i in YR if rows[i][1]==11)-1][6]
 SEG=[Hook(),
- Mo(1,3.0,'一路創高',[(.1,1.1,None)],[('01/05','站上3萬點',1.4)],[(1.4,3.0,'stick','1A','說好的拉回呢？',-2)]),
+ Mo(1,3.0,'一路創高',[(.1,1.1,None)],[('01/05','站上3萬點',1.4)],[(1.4,3.0,'stick','1A','台股首度站上3萬點',-2)]),
  Mo(2,3.0,'馬年開紅盤',[(.1,1.0,None)],[('02/25','站上3萬5',1.3)],[(1.3,3.0,'stick','U2','封關前，大家都這樣說',2)]),
- Mo(3,4.0,'美伊開戰、油價飆',[(.1,1.4,None)],[('03/09','外資狂賣1,208億',1.7)],[(1.7,4.0,'stick','I3','',-2.5)]),
+ Mo(3,4.0,'美伊開戰、油價飆',[(.1,1.4,None)],[('03/09','外資狂賣1,208億',1.7)],[(1.7,4.0,'stick','I3','美伊戰爭，油價飆漲',-2.5)]),
  Mo(4,4.5,'停火後大反攻',[(.1,1.7,None)],[('04/08','美伊停火！',2.0)],[(2.0,4.5,'stick','P4','全年最強月，我不在場',2)]),
- Mo(5,4.0,'4萬點俱樂部',[(.1,1.1,None)],[('05/04','首度站上4萬',1.5)],[(1.5,4.0,'stick','T3c','3月的抄底機會，他給的',-2)]),
+ Mo(5,4.6,'',[(.1,1.3,None)],[('05/04','首度站上4萬點',2.1)],[(2.1,4.6,'stick','T3c','3月的抄底機會，他給的',-2)]),
  Mo(6,4.0,'摔、新高、再摔',[(.1,1.4,None)],[('06/08','費半暴跌逾10%',1.7)],[(1.7,4.0,'stick','KD6','韓國散戶，瘋搶槓桿ETF',2)]),
  Mo(7,6.5,'大跌，又大漲',[(.1,1.3,'07/17'),(2.8,3.6,None)],[('07/17','史上最大跌點',2.8),('07/31',f"一天漲回{int(chg(at('07/31'))):,}點",4.1)],[(4.1,6.5,'stick','KP','同一週的韓國股市',2.5)],low=True),
  Mo(8,3.0,'單月漲3,009點',[(.1,1.1,None)],[],[(1.2,3.0,'stick','S8','我怎麼就沒買？',-2)]),

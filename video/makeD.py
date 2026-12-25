@@ -2,7 +2,7 @@
 用法: cd <素材資料夾> && python3 makeD.py <輸出.mp4>
 素材資料夾需有: twD/（證交所 JSON，202511 起） memesC/（梗圖） bf/（巴菲特照片 066、048） out/
   font/: b.otf=Noto Sans TC Black, ui.ttf=NotoSansTC[wght], serif.ttf=NotoSerifTC[wght], hand.ttf=Iansui（後三個在 google/fonts）
-剪接點對齊 110 BPM；另輸出 out/D_fx.wav（音效）與 out/D_timing.json，再用 mix_music.py 混入配樂。數字說法與資料不符時會直接停止。
+剪接點對齊環境變數 BPM（預設 110）；另輸出 out/D_fx.wav（音效）與 out/D_timing.json，再用 mix_music.py 混入配樂。數字說法與資料不符時會直接停止。
 """
 import sys, os
 SRC=os.path.join(os.path.dirname(os.path.abspath(__file__)),'make.py')
@@ -306,8 +306,8 @@ CHECK={'1/5 首站3萬':cl('01/05')>30000>prev(at('01/05')),'2/25 站上3萬5':c
 if __name__=='__main__':
     for k,v in CHECK.items(): print('✓' if v else '✗ 不符',k)
     assert all(CHECK.values())
-# --- 對拍：把剪接點、梗圖出現、大跌與反彈，全部挪到最近的拍子（配樂 110 BPM）
-B=60/110; J=next(k for k,x in enumerate(SEG) if getattr(x,'m',0)==7); O7=OFF[J]; OE=OFF[-1]
+# --- 對拍：把剪接點、梗圖出現、大跌與反彈，全部挪到最近的拍子（環境變數 BPM，預設 110）
+B=60/float(os.environ.get('BPM','110')); J=next(k for k,x in enumerate(SEG) if getattr(x,'m',0)==7); O7=OFF[J]; OE=OFF[-1]
 AN=sorted({round(v,4) for v in [k*Hook.GAP for k in range(5)]+OFF+[o+a for o,x in zip(OFF,SEG) if isinstance(x,Mo) for a,*_ in x.shows]+[O7+1.3,O7+2.8]})
 BT=[]
 for v in AN: BT.append(max(round(v/B),BT[-1]+1 if BT else 0))

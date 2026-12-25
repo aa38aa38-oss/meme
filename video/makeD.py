@@ -1,8 +1,8 @@
-"""台股回顧短片 D 版（看盤 App＋手寫＋報紙頭條，約 62 秒）。
+"""台股回顧短片 D 版（看盤 App＋手寫＋報紙頭條，約 68 秒）。
 用法: cd <素材資料夾> && python3 makeD.py <輸出.mp4>
-素材資料夾需有: twD/（證交所 JSON，202511 起） memesC/（梗圖） out/
+素材資料夾需有: twD/（證交所 JSON，202511 起） memesC/（梗圖） bf/（巴菲特照片 066、048） out/
   font/: b.otf=Noto Sans TC Black, ui.ttf=NotoSansTC[wght], serif.ttf=NotoSerifTC[wght], hand.ttf=Iansui（後三個在 google/fonts）
-另外會輸出 out/D_mix.wav（含底樂）與 out/D_fx.wav（只有音效）。數字說法與資料不符時會直接停止。
+剪接點對齊 110 BPM；另輸出 out/D_fx.wav（音效）與 out/D_timing.json，再用 mix_music.py 混入配樂。數字說法與資料不符時會直接停止。
 """
 import sys, os
 SRC=os.path.join(os.path.dirname(os.path.abspath(__file__)),'make.py')
@@ -233,15 +233,32 @@ class Mo:
             else: yield a,'pop'
 
 class End:
-    """安靜收尾：巴菲特喝可樂。"""
-    sec=5.0
-    def __init__(s): a=Image.open('memesC/K12.jpg').convert('RGB'); k=min(1000/a.width,1180/a.height); s.p=a.resize((round(a.width*k),round(a.height*k)),Image.LANCZOS)
+    """懷念段落：12 月畫面暗下 → 暖光桌面 → 兩張沖印照片依序放上 → 手寫道謝 → 淡出。"""
+    sec=12.0; CR=(255,236,205)
+    def __init__(s):
+        yy,xx=np.mgrid[0:H//4,0:W//4]; g=np.exp(-(((xx-W/8)/210)**2+((yy-190)/250)**2)); g=.16+.84*g
+        n=np.random.default_rng(9).normal(0,1.2,g.shape)[...,None]; s.bg=Image.fromarray(np.clip(g[...,None]*np.array([92,58,34])+n,0,255).astype('uint8')).resize((W,H),Image.BICUBIC)
+        s.a=s.print_('bf/066.jpg',(60,10,700,470),'一輩子喝可樂、抱好股',-2.5); s.b=s.print_('bf/048.jpg',(142,0,750,376),'華倫・巴菲特　1930–2026',2)
+        s.prev=None
+    def print_(s,f,box,cap,rot):                              # 沖印照片：暖調、白邊、手寫圖說
+        p=Image.open(f).convert('RGB').crop(box); w=700; p=p.resize((w,round(p.height*w/p.width)),Image.LANCZOS)
+        x=np.asarray(p).astype(float); l=x@[.3,.59,.11]; x=.74*x+.26*l[...,None]*np.array([1.10,.98,.80]); x=x*np.array([1.05,.99,.86])+np.array([10,6,0])
+        c=Image.new('RGB',(w+56,p.height+28+112),(247,240,226)); c.paste(Image.fromarray(np.clip(x,0,255).astype('uint8')),(28,28))
+        ImageDraw.Draw(c).text((c.width//2,p.height+28+56),cap,font=hf(56),fill=(74,52,38),anchor='mm'); return c.convert('RGBA').rotate(rot,Image.BICUBIC,expand=True)
+    def lay(s,im,p,cy,u,grow):                                # 淡入＋輕輕放下
+        if u<=0: return im
+        e=ease(u); k=(1.05-.05*e)*(1+grow); q=p.resize((round(p.width*k),round(p.height*k)),Image.BICUBIC); al=q.getchannel('A').point(lambda v:int(v*e)); x,y=(W-q.width)//2,round(cy-q.height/2)
+        sm=Image.new('L',(W//4,H//4)); sm.paste(al.resize((q.width//4,q.height//4)),(x//4+3,y//4+7)); im.paste((14,7,3),(0,0),sm.filter(ImageFilter.GaussianBlur(8)).point(lambda v:int(v*.7)).resize((W,H))); im.paste(q.convert('RGB'),(x,y),al); return im
     def frame(s,t):
-        im=Image.new('RGB',(W,H),K); im.paste(s.p,((W-s.p.width)//2,190)); im=zoom(im,1+.035*t/s.sec)
-        if t>=1.3: hand(im,(540,1500),'謝謝你，股神',130,(255,255,255),3)
-        U(ImageDraw.Draw(im),(40,1640),f'截至 {rows[LAST][2]}　資料：臺灣證券交易所　非投資建議',30,DIM)
-        f=min(t/.5,1); return im if f>=1 else Image.eval(im,lambda v:int(v*f))
-    def sounds(s): yield 1.3,'pen'
+        im=s.bg.copy(); im=s.lay(im,s.a,490,(t-.9)/1.1,.02*min(1,t/s.sec)); im=s.lay(im,s.b,1105,(t-3.6)/1.1,.02*min(1,t/s.sec))
+        if t>5.6:                                             # 一筆一筆寫出來
+            o=im.copy(); z=Image.new('L',(1000,260)); ImageDraw.Draw(z).text((500,130),'謝謝你，股神',font=hf(136),fill=255,anchor='mm',stroke_width=1); z=z.rotate(3,Image.BICUBIC); o.paste((22,12,6),(44,1375),z.filter(ImageFilter.GaussianBlur(7))); o.paste(s.CR,(40,1368),z); u=min((t-5.6)/1.3,1); m=Image.new('L',(W,H)); x=int(120+860*u); ImageDraw.Draw(m).rectangle((0,1380,x,1620),fill=255); im=Image.composite(o,im,m.filter(ImageFilter.BoxBlur(14)) if u<1 else Image.new('L',(W,H),255))
+        U(ImageDraw.Draw(im),(40,1640),f'截至 {rows[LAST][2]}　資料：臺灣證券交易所　非投資建議',28,(120,92,70))
+        if t<1.3:
+            if s.prev is None: s.prev=SEG[-2].frame(SEG[-2].sec-.01)
+            im=Image.blend(s.prev,im,ease(t/1.3))
+        f=min(1,(s.sec-t)/1.6); return im if f>=1 else Image.eval(im,lambda v:int(v*max(f,0)**.8))
+    def sounds(s): yield 5.6,'pen'; yield 6.1,'pen'
 
 _snd=snd
 def snd(k,rng=np.random.default_rng(2)):
@@ -261,21 +278,6 @@ def snd(k,rng=np.random.default_rng(2)):
             o.append(sum(np.sin(ph*h)/h for h in (1,2,3,4))*.17*np.minimum(1,np.minimum(x/.02,(l-x)/.05)))
         return np.concatenate(o)
     return _snd(k)
-def music(n,mutes):
-    b=np.zeros(n+SR); rng=np.random.default_rng(3)
-    def add(at,w): o=int(at*SR); b[o:o+len(w)]+=w[:max(0,len(b)-o)]
-    x=np.arange(int(.25*SR))/SR; kick=.42*np.sin(2*np.pi*(48*x+5*(1-np.exp(-x*30))))*np.exp(-x*12)
-    y=np.arange(int(.05*SR))/SR; notes=(110,110,131,98)
-    for q in range(int(n/SR/.25)+1):
-        at=q*.25
-        if q%2==0: add(at,kick)
-        else: add(at,.07*np.diff(rng.normal(size=len(y)+1))*np.exp(-y*70))
-        z=np.arange(int(.22*SR))/SR; f=notes[(q//8)%4]
-        add(at,.10*np.sign(np.sin(2*np.pi*f*z))*np.exp(-z*9)*np.minimum(1,z/.005))
-    b=b[:n]
-    for a,c in mutes: b[int(a*SR):int(c*SR)]=0
-    return b
-
 c16=at('11/16'); m0=rows[min(i for i in YR if rows[i][1]==11)-1][6]
 SEG=[Hook(),
  Mo(1,3.0,'一路創高',[(.1,1.1,None)],[('01/05','站上3萬點',1.4)],[(1.4,3.0,'stick','1A','說好的拉回呢？',-2)]),
@@ -284,7 +286,7 @@ SEG=[Hook(),
  Mo(4,4.5,'停火後大反攻',[(.1,1.7,None)],[('04/08','美伊停火！',2.0)],[(2.0,4.5,'stick','P4','全年最強月，我不在場',2)]),
  Mo(5,4.0,'4萬點俱樂部',[(.1,1.1,None)],[('05/04','首度站上4萬',1.5)],[(1.5,4.0,'stick','T3c','3月的抄底機會，他給的',-2)]),
  Mo(6,4.0,'摔、新高、再摔',[(.1,1.4,None)],[('06/08','費半暴跌逾10%',1.7)],[(1.7,4.0,'stick','KD6','韓國散戶，瘋搶槓桿ETF',2)]),
- Mo(7,7.5,'大跌，又大漲',[(.1,1.3,'07/17'),(3.5,4.4,None)],[('07/17','史上最大跌點',3.5),('07/31',f"一天漲回{int(chg(at('07/31'))):,}點",5.0)],[(1.9,3.5,'slam','7A','',-3),(5.0,7.5,'stick','KP','同一週的韓國股市',2.5)],low=True),
+ Mo(7,6.5,'大跌，又大漲',[(.1,1.3,'07/17'),(2.8,3.6,None)],[('07/17','史上最大跌點',2.8),('07/31',f"一天漲回{int(chg(at('07/31'))):,}點",4.1)],[(4.1,6.5,'stick','KP','同一週的韓國股市',2.5)],low=True),
  Mo(8,3.0,'單月漲3,009點',[(.1,1.1,None)],[],[(1.2,3.0,'stick','S8','我怎麼就沒買？',-2)]),
  Mo(9,3.5,'Fed升息',[(.1,1.1,None)],[('09/18','反創新高',1.4)],[(1.4,3.5,'stick','WA','Fed新主席，不聽話',2)]),
  Mo(10,5.0,'離5萬只差一步',[(.1,.7,'10/06'),(1.3,2.0,None)],[('10/06','最高49,968',1.3),('10/15','外資賣超3,025億',2.5)],[(2.5,5.0,'stick','W10','最後31點，薄冰破了',-2)]),
@@ -304,20 +306,26 @@ CHECK={'1/5 首站3萬':cl('01/05')>30000>prev(at('01/05')),'2/25 站上3萬5':c
 if __name__=='__main__':
     for k,v in CHECK.items(): print('✓' if v else '✗ 不符',k)
     assert all(CHECK.values())
-PLAN=[(k,n/FPS) for k,x in enumerate(SEG) for n in range(round(x.sec*FPS))]
+# --- 對拍：把剪接點、梗圖出現、大跌與反彈，全部挪到最近的拍子（配樂 110 BPM）
+B=60/110; J=next(k for k,x in enumerate(SEG) if getattr(x,'m',0)==7); O7=OFF[J]; OE=OFF[-1]
+AN=sorted({round(v,4) for v in [k*Hook.GAP for k in range(5)]+OFF+[o+a for o,x in zip(OFF,SEG) if isinstance(x,Mo) for a,*_ in x.shows]+[O7+1.3,O7+2.8]})
+BT=[]
+for v in AN: BT.append(max(round(v/B),BT[-1]+1 if BT else 0))
+V=[n*B for n in BT]+[BT[-1]*B+SEG[-1].sec]; C=AN+[OE+SEG[-1].sec]
+v_of=lambda c:float(np.interp(c,C,V)); c_of=lambda v:float(np.interp(v,V,C)); TOT=V[-1]
+def locate(c):
+    k=max(i for i,o in enumerate(OFF) if c>=o-1e-6); return k,max(0,c-OFF[k])
+PLAN=[locate(c_of(n/FPS+1e-6)) for n in range(round(TOT*FPS))]
 def render(j): return SEG[PLAN[j][0]].frame(PLAN[j][1]).tobytes()
 if __name__=='__main__':
     N=int(len(PLAN)/FPS*SR); fx=np.zeros(N)
     for o0,x in zip(OFF,SEG):
         for a_,k in x.sounds():
-            o=int((o0+a_)*SR); w=snd(k)[:max(0,N-o)]; fx[o:o+len(w)]+=w
-    O7,O11,O12,OE=OFF[7],OFF[11],OFF[12],OFF[13]
-    mu=music(N,[(O7+1.3,O7+1.9),(O11+1.4,O11+2.0),(OE,999)])
-    x=np.arange(int(4.9*SR))/SR; pad=sum(np.sin(2*np.pi*f*x) for f in (220,277.2,329.6,440))*.045*np.minimum(1,np.minimum(x/.4,(4.9-x)/1.5)); o=int(OE*SR); mu[o:o+len(pad)]+=pad
-    for name,au in (('mix',fx+mu),('fx',fx+0)):
-        au=np.tanh(au*.95)*.9; w=wave.open(f'out/D_{name}.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((au*32000).astype('<i2').tobytes()); w.close()
-    for x,o0 in zip(SEG,OFF): print(f'{o0:5.1f}',type(x).__name__,getattr(x,'m',''),end=' | ')
-    ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-i','out/D_mix.wav','-c:v','libx264','-crf','23','-preset','veryfast','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-movflags','+faststart',OUT],stdin=subprocess.PIPE)
+            o=int(v_of(o0+a_)*SR); w=snd(k)[:max(0,N-o)]; fx[o:o+len(w)]+=w
+    au=np.tanh(fx*.95)*.9; w=wave.open('out/D_fx.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((au*32000).astype('<i2').tobytes()); w.close()
+    import json; json.dump(dict(beat=B,crash=v_of(O7+1.3),resume=v_of(O7+2.8),end=v_of(OE),total=TOT),open('out/D_timing.json','w'))
+    for x,o0 in zip(SEG,OFF): print(f'{v_of(o0):5.1f}',type(x).__name__,getattr(x,'m',''),end=' | ')
+    ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-i','out/D_fx.wav','-c:v','libx264','-crf','23','-preset','veryfast','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-movflags','+faststart',OUT],stdin=subprocess.PIPE)
     with Pool() as P:
         for b in P.imap(render,range(len(PLAN)),chunksize=4): ff.stdin.write(b)
     ff.stdin.close(); assert ff.wait()==0; print('\n完成',len(PLAN)/FPS)
